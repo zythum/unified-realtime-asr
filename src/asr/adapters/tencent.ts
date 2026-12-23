@@ -173,8 +173,10 @@ export class TencentASRClient extends BaseRealtimeASRClient {
       engine_model_type: this.engine,
       // BaseRealtimeASRClient 已把所有输入归一化成 16-bit LE PCM。
       voice_format: "1",
-      // 跟随厂商默认（0）：只有调用方显式 options.vad=true 时才开启 VAD 断句。
-      needvad: opts.vad === true ? "1" : "0",
+      // 默认必须开启 VAD（1）：关闭时服务端不做断句，partial 会跨句累积、index 恒为 0，
+      // 直到结束才给出一条包含全文的 final（UI 会表现为「final 删前文 / 结束时冒出一堆字」）。
+      // 只有调用方显式 options.vad=false 时才关闭。
+      needvad: opts.vad === false ? "0" : "1",
     };
     if (opts.punctuation === false) params.filter_punc = "1";
     if (opts.enableConfusion === false) params.convert_num_mode = "0";

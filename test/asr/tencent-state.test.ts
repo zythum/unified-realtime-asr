@@ -160,7 +160,7 @@ test("腾讯云 ASR：采样率仅支持 8k/16k，Hy-ASR 仅支持 16k", async (
   await assert.rejects(() => hy8k.connect(), /Hy-ASR/);
 });
 
-test("腾讯云 ASR：needvad 跟随厂商默认（0），仅 options.vad=true 时开启", () => {
-  assert.equal((makeClient() as any).buildParams().needvad, "0");
-  assert.equal((makeClient({ options: { vad: true } }) as any).buildParams().needvad, "1");
+test("腾讯云 ASR：needvad 默认开启（否则跨句累积、结束才出 final），options.vad=false 才关闭", () => {
+  assert.equal((makeClient() as any).buildParams().needvad, "1");
+  assert.equal((makeClient({ options: { vad: false } }) as any).buildParams().needvad, "0");
 });
