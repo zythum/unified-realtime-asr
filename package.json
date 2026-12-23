@@ -1,6 +1,6 @@
 {
   "name": "unified-realtime-asr",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Unified, provider-agnostic realtime speech client (ASR + TTS) for Chinese cloud + OpenAI-style vendors. One API, many backends.",
   "keywords": [
     "asr",
