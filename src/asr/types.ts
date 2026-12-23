@@ -131,8 +131,34 @@ export interface IFlytekASRConfig {
   options?: RealtimeASROptions;
 }
 
+/**
+ * 腾讯云实时语音识别（WebSocket 接口 v2）。
+ *
+ * 凭证：`appId`（账号 APPID）+ SecretId / SecretKey（`apiKey` / `apiSecret`）。
+ * 两个方向共用同一对密钥，但**签名算法不同**：识别是「排序参数串 + HMAC-SHA1」，
+ * 合成是「`GET` + host/path + 参数串 + HMAC-SHA1」，由各自适配器实现。
+ */
+export interface TencentASRConfig {
+  provider: "tencent";
+  /** 腾讯云账号 APPID（账号中心获取，或 CAM GetUserAppId 查询）。 */
+  appId: string;
+  /** 腾讯云 API 密钥 SecretId。 */
+  apiKey: string;
+  /** 腾讯云 API 密钥 SecretKey，用于签名。 */
+  apiSecret: string;
+  /**
+   * 识别引擎（`engine_model_type`）。默认 `16k_zh`（中文通用）。
+   * 可填 `Hy-ASR`（混元 ASR 3.0，大模型 2.0 计费，仅 16k 单声道 PCM、单次 ≤ 5 分钟）。
+   */
+  engine?: string;
+  /** 覆盖默认 WebSocket 端点（不含 `/asr/v2/<appid>` 路径）。 */
+  url?: string;
+  options?: RealtimeASROptions;
+}
+
 export type ASRConfig =
   | VolcengineASRConfig
   | OpenAIASRConfig
   | DashScopeASRConfig
-  | IFlytekASRConfig;
+  | IFlytekASRConfig
+  | TencentASRConfig;

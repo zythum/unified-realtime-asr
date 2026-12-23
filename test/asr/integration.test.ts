@@ -117,3 +117,39 @@ test("volcengine 端到端：识别示例音频（无重复、带 final/index）
     "Volcengine index 应为正整数",
   );
 });
+
+test("tencent 端到端：识别示例音频并给出定稿", { timeout: 30000 }, async (t) => {
+  const appId = process.env.TENCENT_APP_ID;
+  const apiKey = process.env.TENCENT_SECRET_ID;
+  const apiSecret = process.env.TENCENT_SECRET_KEY;
+  if (!appId || !apiKey || !apiSecret) {
+    t.skip("未配置 TENCENT_APP_ID / TENCENT_SECRET_ID / TENCENT_SECRET_KEY，跳过");
+    return;
+  }
+  const { best, errors, gotFinal, finalCount, finalIds, finalIndices } = await runE2E({
+    provider: "tencent",
+    appId,
+    apiKey,
+    apiSecret,
+    engine: process.env.TENCENT_ASR_ENGINE,
+  });
+  if (errors.some((e) => /400[345]|资源包|未开通|鉴权/.test(e))) {
+    t.skip(`腾讯云账号未开通对应引擎或额度不足：${errors.join("; ")}`);
+    return;
+  }
+  assert.ok(errors.length === 0, `出现错误: ${errors.join("; ")}`);
+  assert.ok(best.includes("今天天气"), `期望识别到示例内容，实际: ${best}`);
+  assert.ok(gotFinal, "Tencent 应给出 isFinal=true 的定稿");
+  assert.equal(finalIds.length, finalCount, "每条 Tencent final 都应带 id");
+  assert.equal(finalIndices.length, finalCount, "每条 Tencent final 都应带 index");
+  assert.equal(new Set(finalIds).size, finalIds.length, "Tencent final id 不应重复");
+  assert.equal(new Set(finalIndices).size, finalIndices.length, "Tencent final index 不应重复");
+  assert.ok(
+    finalIds.length > 0 && finalIds.every((id) => typeof id === "string" && id.length > 0),
+    `定稿应带非空 id，实际: ${JSON.stringify(finalIds)}`,
+  );
+  assert.ok(
+    finalIndices.length > 0 && finalIndices.every((i) => Number.isInteger(i) && i > 0),
+    `定稿应带正整数 index，实际: ${JSON.stringify(finalIndices)}`,
+  );
+});

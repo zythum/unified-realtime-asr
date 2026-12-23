@@ -1,10 +1,12 @@
 import { DashScopeASRClient } from "./asr/adapters/dashscope.js";
 import { IFlytekASRClient } from "./asr/adapters/iflytek.js";
 import { OpenAIASRClient } from "./asr/adapters/openai.js";
+import { TencentASRClient } from "./asr/adapters/tencent.js";
 import { VolcengineASRClient } from "./asr/adapters/volcengine.js";
 import { DashScopeTTSClient } from "./tts/adapters/dashscope.js";
 import { IFlytekTTSClient } from "./tts/adapters/iflytek.js";
 import { OpenAITTSClient } from "./tts/adapters/openai.js";
+import { TencentTTSClient } from "./tts/adapters/tencent.js";
 import { VolcengineTTSClient } from "./tts/adapters/volcengine.js";
 import { BaseRealtimeASRClient } from "./asr/realtime-asr-client.js";
 import { BaseTTSClient } from "./tts/tts-client.js";
@@ -34,6 +36,8 @@ export function createASRClient(config: ASRConfig): RealtimeASRClient {
       return new VolcengineASRClient(config);
     case "iflytek":
       return new IFlytekASRClient(config);
+    case "tencent":
+      return new TencentASRClient(config);
     default: {
       const _exhaustive: never = config;
       throw new Error(`Unknown provider: ${JSON.stringify(_exhaustive)}`);
@@ -55,6 +59,8 @@ export function createTTSClient(config: TTSConfig): TTSClient {
       return new IFlytekTTSClient(config);
     case "openai":
       return new OpenAITTSClient(config);
+    case "tencent":
+      return new TencentTTSClient(config);
     default: {
       const _exhaustive: never = config;
       throw new Error(`Unknown provider: ${JSON.stringify(_exhaustive)}`);
@@ -91,6 +97,7 @@ export { OpenAIASRClient } from "./asr/adapters/openai.js";
 export { DashScopeASRClient } from "./asr/adapters/dashscope.js";
 export { VolcengineASRClient } from "./asr/adapters/volcengine.js";
 export { IFlytekASRClient } from "./asr/adapters/iflytek.js";
+export { TencentASRClient } from "./asr/adapters/tencent.js";
 export type { RealtimeMessage } from "./asr/adapters/openai.js";
 
 /* ----------------------------------- TTS ---------------------------------- */
@@ -103,5 +110,6 @@ export { DashScopeTTSClient } from "./tts/adapters/dashscope.js";
 export { VolcengineTTSClient } from "./tts/adapters/volcengine.js";
 export { IFlytekTTSClient } from "./tts/adapters/iflytek.js";
 export { OpenAITTSClient } from "./tts/adapters/openai.js";
+export { TencentTTSClient } from "./tts/adapters/tencent.js";
 
 export { createASRClient as default } from "./index.js";

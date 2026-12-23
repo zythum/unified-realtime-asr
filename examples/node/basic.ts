@@ -24,7 +24,7 @@ async function main(): Promise<void> {
   const provider = process.env.ASR_PROVIDER;
   if (!provider) {
     console.log("No ASR_PROVIDER set. Set one of:");
-    console.log("openai, dashscope, volcengine, plus credentials.");
+    console.log("openai, dashscope, volcengine, iflytek, tencent, plus credentials.");
     console.log("Optionally set ASR_PCM_FILE=/path/to/16k-mono.pcm to stream a file.");
     return;
   }
@@ -126,6 +126,14 @@ function buildConfig(provider: string): ASRConfig {
         appId: process.env.IFLYTEK_APP_ID!,
         apiKey: process.env.IFLYTEK_API_KEY!,
         apiSecret: process.env.IFLYTEK_API_SECRET!,
+      };
+    case "tencent":
+      return {
+        provider: "tencent",
+        appId: process.env.TENCENT_APP_ID!,
+        apiKey: process.env.TENCENT_SECRET_ID!,
+        apiSecret: process.env.TENCENT_SECRET_KEY!,
+        engine: process.env.TENCENT_ASR_ENGINE,
       };
     default:
       throw new Error(`Unknown provider: ${provider}`);

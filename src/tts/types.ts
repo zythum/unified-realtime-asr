@@ -201,9 +201,29 @@ export interface OpenAITTSConfig {
   options?: RealtimeTTSOptions;
 }
 
+/**
+ * 腾讯云流式文本语音合成（`stream_wsv2`）。
+ *
+ * 与腾讯云识别共用同一对密钥（`apiKey` = SecretId、`apiSecret` = SecretKey）和 `appId`；
+ * 支持增量文本输入，由服务端按标点攒句。和讯飞一样**一轮一连接**（发 `ACTION_COMPLETE`
+ * 后收到 `final=1` 本轮即结束），适配器会在下一轮前自动重连。
+ */
+export interface TencentTTSConfig {
+  provider: "tencent";
+  /** 腾讯云账号 APPID。 */
+  appId: string;
+  /** 腾讯云 API 密钥 SecretId。 */
+  apiKey: string;
+  /** 腾讯云 API 密钥 SecretKey，用于签名。 */
+  apiSecret: string;
+  url?: string;
+  options?: RealtimeTTSOptions;
+}
+
 /** TTS provider 判别联合：新增合成后端时在此追加一个成员。 */
 export type TTSConfig =
   | DashScopeTTSConfig
   | VolcengineTTSConfig
   | IFlytekTTSConfig
-  | OpenAITTSConfig;
+  | OpenAITTSConfig
+  | TencentTTSConfig;

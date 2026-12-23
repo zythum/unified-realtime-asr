@@ -13,6 +13,7 @@ test("createASRClient creates each supported provider", () => {
     { provider: "dashscope", apiKey: "test-key" },
     { provider: "volcengine", apiKey: "test-key" },
     { provider: "iflytek", appId: "test-app", apiKey: "test-key", apiSecret: "test-secret" },
+    { provider: "tencent", appId: "test-app", apiKey: "test-id", apiSecret: "test-secret" },
   ] as const;
 
   for (const config of configs) {
@@ -37,6 +38,13 @@ test("createTTSClient creates each supported provider", () => {
       apiKey: "test-key",
       mode: "oneshot",
       options: { voice: "test-voice" },
+    },
+    {
+      provider: "tencent",
+      appId: "test-app",
+      apiKey: "test-id",
+      apiSecret: "test-secret",
+      options: { voice: "101001" },
     },
   ] as const;
 

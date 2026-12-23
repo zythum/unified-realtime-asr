@@ -56,9 +56,17 @@ function buildConfig(provider: string): ASRConfig {
         apiKey: process.env.IFLYTEK_API_KEY!,
         apiSecret: process.env.IFLYTEK_API_SECRET!,
       };
+    case "tencent":
+      return {
+        provider: "tencent",
+        appId: process.env.TENCENT_APP_ID!,
+        apiKey: process.env.TENCENT_SECRET_ID!,
+        apiSecret: process.env.TENCENT_SECRET_KEY!,
+        engine: process.env.TENCENT_ASR_ENGINE,
+      };
     default:
       throw new Error(
-        `不支持的 provider: ${provider}（可选 dashscope | volcengine | openai | iflytek）`,
+        `不支持的 provider: ${provider}（可选 dashscope | volcengine | openai | iflytek | tencent）`,
       );
   }
 }

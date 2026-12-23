@@ -19,12 +19,13 @@
 
 ## 支持矩阵
 
-| `provider`   | 实时语音识别（ASR）                  | 实时语音合成（TTS）              |
-| ------------ | ------------------------------------ | -------------------------------- |
-| `dashscope`  | ✅ Fun-ASR 实时语音识别              | ✅ CosyVoice / Qwen-Audio-TTS    |
-| `volcengine` | ✅ 豆包流式语音识别 2.0              | ✅ 豆包语音合成 `seed-tts-2.0`   |
-| `openai`     | ✅ Realtime `transcription_sessions` | ✅ `/v1/audio/speech`（纯 HTTP） |
-| `iflytek`    | ✅ 实时语音转写大模型版              | ✅ 超拟人语音合成                |
+| `provider`   | 实时语音识别（ASR）                    | 实时语音合成（TTS）                  |
+| ------------ | -------------------------------------- | ------------------------------------ |
+| `dashscope`  | ✅ Fun-ASR 实时语音识别                | ✅ CosyVoice / Qwen-Audio-TTS        |
+| `volcengine` | ✅ 豆包流式语音识别 2.0                | ✅ 豆包语音合成 `seed-tts-2.0`       |
+| `openai`     | ✅ Realtime `transcription_sessions`   | ✅ `/v1/audio/speech`（纯 HTTP）     |
+| `iflytek`    | ✅ 实时语音转写大模型版                | ✅ 超拟人语音合成                    |
+| `tencent`    | ✅ 实时语音识别（`16k_zh` / `Hy-ASR`） | ✅ 流式文本语音合成（`stream_wsv2`） |
 
 ## 特性
 
@@ -144,12 +145,13 @@ await client.close();
 
 ### 支持的后端
 
-| `provider`   | 服务                                                      | 协议                           | 文档                                                                                 |
-| ------------ | --------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------ |
-| `volcengine` | 火山引擎 豆包流式语音识别（2.0 小时版默认）               | 私有二进制帧协议               | [接口文档](https://docs.volcengine.com/docs/6561/1354869?lang=zh)                    |
-| `dashscope`  | 阿里百炼 / 通义 Fun-ASR（默认 fun-asr-flash-8k-realtime） | 私有 WebSocket（裸 PCM 帧）    | [接口文档](https://platform.qianwenai.com/docs/developer-guides/speech/asr-realtime) |
-| `openai`     | OpenAI Realtime transcription_sessions                    | OpenAI-Realtime（base64 JSON） | [接口文档](https://platform.openai.com/docs/guides/realtime-transcription)           |
-| `iflytek`    | 科大讯飞实时语音转写大模型版                              | WebSocket + URL 签名鉴权       | [接口文档](https://www.xfyun.cn/doc/spark/asr_llm/rtasr_llm.html)                    |
+| `provider`   | 服务                                                      | 协议                              | 文档                                                                                 |
+| ------------ | --------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------ |
+| `volcengine` | 火山引擎 豆包流式语音识别（2.0 小时版默认）               | 私有二进制帧协议                  | [接口文档](https://docs.volcengine.com/docs/6561/1354869?lang=zh)                    |
+| `dashscope`  | 阿里百炼 / 通义 Fun-ASR（默认 fun-asr-flash-8k-realtime） | 私有 WebSocket（裸 PCM 帧）       | [接口文档](https://platform.qianwenai.com/docs/developer-guides/speech/asr-realtime) |
+| `openai`     | OpenAI Realtime transcription_sessions                    | OpenAI-Realtime（base64 JSON）    | [接口文档](https://platform.openai.com/docs/guides/realtime-transcription)           |
+| `iflytek`    | 科大讯飞实时语音转写大模型版                              | WebSocket + URL 签名鉴权          | [接口文档](https://www.xfyun.cn/doc/spark/asr_llm/rtasr_llm.html)                    |
+| `tencent`    | 腾讯云实时语音识别（默认 `16k_zh`，可切 `Hy-ASR`）        | WebSocket + URL 签名（HMAC-SHA1） | [接口文档](https://cloud.tencent.com/document/product/1093/48982)                    |
 
 ### 配置
 
@@ -187,7 +189,20 @@ createASRClient({
   apiKey: "...", // accessKeyId
   apiSecret: "...", // accessKeySecret
 });
+
+// 腾讯云（实时语音识别 WebSocket v2）
+createASRClient({
+  provider: "tencent",
+  appId: "...", // 账号 APPID
+  apiKey: "...", // SecretId
+  apiSecret: "...", // SecretKey
+  engine: "16k_zh", // 可选，默认 16k_zh；Hy-ASR 为混元 ASR 3.0（大模型 2.0 计费）
+});
 ```
+
+> 腾讯云的识别 / 合成共用同一对密钥（SecretId / SecretKey），但**签名算法不同**：识别用
+> 「排序参数串 + HMAC-SHA1」，合成用「`GET` + host/path + 参数串 + HMAC-SHA1」。
+> `Hy-ASR` 仅支持 16k 单声道 PCM、单次 ≤ 5 分钟。
 
 ### 通用选项 `RealtimeASROptions`
 
@@ -322,12 +337,13 @@ await tts.close();
 
 ### 支持的后端
 
-| `provider`   | 服务                                | 协议                                                             | 增量文本       | 连接复用                             | 文档                                                                                       |
-| ------------ | ----------------------------------- | ---------------------------------------------------------------- | -------------- | ------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `dashscope`  | 阿里百炼 CosyVoice / Qwen-Audio-TTS | 私有 WebSocket（`run-task` → `continue-task`×N → `finish-task`） | ✅             | ✅                                   | [接口文档](https://platform.qianwenai.com/docs/developer-guides/speech/realtime-streaming) |
-| `volcengine` | 火山引擎 豆包语音合成大模型         | 私有二进制帧（`duplex` / `oneshot` 两种端点，同一套 envelope）   | 按 `mode` 而定 | ✅                                   | [接口文档](https://www.volcengine.com/docs/6561/1719100)                                   |
-| `iflytek`    | 科大讯飞超拟人语音合成              | WebSocket + URL 签名（HMAC-SHA256，与识别的 SHA1 不同）          | ✅             | ❌（一轮一连接，适配器内部自动重连） | [接口文档](https://www.xfyun.cn/doc/spark/super%20smart-tts.html)                          |
-| `openai`     | OpenAI `/v1/audio/speech`           | 纯 HTTP（无会话，每个 `flush()` 一次请求）                       | ❌             | —（无连接）                          | [接口文档](https://developers.openai.com/api/docs/guides/text-to-speech)                   |
+| `provider`   | 服务                                    | 协议                                                             | 增量文本       | 连接复用                             | 文档                                                                                       |
+| ------------ | --------------------------------------- | ---------------------------------------------------------------- | -------------- | ------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `dashscope`  | 阿里百炼 CosyVoice / Qwen-Audio-TTS     | 私有 WebSocket（`run-task` → `continue-task`×N → `finish-task`） | ✅             | ✅                                   | [接口文档](https://platform.qianwenai.com/docs/developer-guides/speech/realtime-streaming) |
+| `volcengine` | 火山引擎 豆包语音合成大模型             | 私有二进制帧（`duplex` / `oneshot` 两种端点，同一套 envelope）   | 按 `mode` 而定 | ✅                                   | [接口文档](https://www.volcengine.com/docs/6561/1719100)                                   |
+| `iflytek`    | 科大讯飞超拟人语音合成                  | WebSocket + URL 签名（HMAC-SHA256，与识别的 SHA1 不同）          | ✅             | ❌（一轮一连接，适配器内部自动重连） | [接口文档](https://www.xfyun.cn/doc/spark/super%20smart-tts.html)                          |
+| `openai`     | OpenAI `/v1/audio/speech`               | 纯 HTTP（无会话，每个 `flush()` 一次请求）                       | ❌             | —（无连接）                          | [接口文档](https://developers.openai.com/api/docs/guides/text-to-speech)                   |
+| `tencent`    | 腾讯云流式文本语音合成（`stream_wsv2`） | WebSocket + URL 签名（`GET` 前缀的 HMAC-SHA1，与识别不同）       | ✅             | ❌（一轮一连接，适配器内部自动重连） | [接口文档](https://cloud.tencent.com/document/product/1073/108595)                         |
 
 ### 配置
 
@@ -368,6 +384,17 @@ createTTSClient({
   apiKey: "...", // APIKey
   apiSecret: "...", // APISecret（HMAC-SHA256 签名，与识别的 SHA1 不同）
   options: { voice: "x5_lingxiaoxuan_flow" }, // 必填
+});
+```
+
+```ts
+// 腾讯云（流式文本语音合成）——与腾讯云识别共用 appId / SecretId / SecretKey
+createTTSClient({
+  provider: "tencent",
+  appId: "...", // 账号 APPID
+  apiKey: "...", // SecretId
+  apiSecret: "...", // SecretKey（GET 前缀的 HMAC-SHA1 签名，与识别的不同）
+  options: { voice: "101001" }, // 必填：数字 VoiceType，与资源包类型配套
 });
 ```
 

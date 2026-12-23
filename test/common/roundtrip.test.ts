@@ -459,3 +459,127 @@ test("交叉验证：OpenAI TTS 合成的音频送进 OpenAI ASR 能识别回来
     `往返文本相似度不足：${ratio.toFixed(2)}\n  源文本: ${source}\n  ASR 结果: ${best}`,
   );
 });
+
+/* -------------------------------------------------------------------------- */
+/* 腾讯云侧：stream_wsv2 合成 16k PCM → 实时语音识别识别回来                     */
+/* -------------------------------------------------------------------------- */
+
+interface TencentCreds {
+  appId: string;
+  secretId: string;
+  secretKey: string;
+}
+
+async function synthesizeTencent(
+  text: string,
+  cfg: TencentCreds & { voice: string },
+): Promise<Buffer> {
+  const tts = createTTSClient({
+    provider: "tencent",
+    appId: cfg.appId,
+    apiKey: cfg.secretId,
+    apiSecret: cfg.secretKey,
+    options: { voice: cfg.voice, format: "pcm", sampleRate: SAMPLE_RATE },
+  });
+  const chunks: Buffer[] = [];
+  const errors: string[] = [];
+  tts.on("audio", (c) => chunks.push(Buffer.from(c.audio)));
+  tts.on("error", (e) => errors.push(`${e.name}: ${e.message}`));
+
+  await tts.connect();
+  tts.sendText(text);
+  await tts.flush();
+  await tts.close();
+
+  assert.deepEqual(errors, [], `TTS 报错: ${errors.join("; ")}`);
+  return Buffer.concat(chunks);
+}
+
+async function recognizeTencent(
+  pcm: Buffer,
+  cfg: TencentCreds & { engine?: string },
+): Promise<{ best: string; errors: string[] }> {
+  const asr = createASRClient({
+    provider: "tencent",
+    appId: cfg.appId,
+    apiKey: cfg.secretId,
+    apiSecret: cfg.secretKey,
+    engine: cfg.engine,
+    options: { sampleRate: SAMPLE_RATE, channels: 1, format: "pcm" },
+  });
+  const texts: string[] = [];
+  const errors: string[] = [];
+  let lastAt = Date.now();
+  asr.on("transcript", (t) => {
+    texts.push(t.text);
+    lastAt = Date.now();
+  });
+  asr.on("error", (e) => errors.push(`${e.name}: ${e.message}`));
+
+  await asr.connect();
+  for (let i = 0; i < pcm.length; i += ASR_CHUNK) {
+    asr.sendAudio(pcm.subarray(i, i + ASR_CHUNK));
+    await sleep(20);
+  }
+  const deadline = Date.now() + 4000;
+  while (Date.now() < deadline) {
+    if (texts.length > 0 && Date.now() - lastAt > 1500) break;
+    await sleep(100);
+  }
+  await sleep(300);
+  await asr.close();
+
+  return { best: texts.reduce((a, b) => (b.length > a.length ? b : a), ""), errors };
+}
+
+test("交叉验证：腾讯云 TTS 合成的音频送进腾讯云 ASR 能识别回来", { timeout: 60000 }, async (t) => {
+  const appId = process.env.TENCENT_APP_ID;
+  const secretId = process.env.TENCENT_SECRET_ID;
+  const secretKey = process.env.TENCENT_SECRET_KEY;
+  const voice = process.env.TENCENT_TTS_VOICE;
+  if (!appId || !secretId || !secretKey) {
+    t.skip("未配置 TENCENT_APP_ID / TENCENT_SECRET_ID / TENCENT_SECRET_KEY，跳过");
+    return;
+  }
+  if (!voice) {
+    t.skip("未配置 TENCENT_TTS_VOICE，跳过");
+    return;
+  }
+
+  const source = "今天天气怎么样，我们出去走一走吧。";
+  let pcm: Buffer;
+  try {
+    pcm = await synthesizeTencent(source, { appId, secretId, secretKey, voice });
+  } catch (err) {
+    if (/3022|资源包|not open|allowance/.test((err as Error).message)) {
+      t.skip(`腾讯云语音合成资源包不足：${(err as Error).message}`);
+      return;
+    }
+    throw err;
+  }
+  assert.ok(pcm.length > 0, "应收到音频数据");
+
+  const seconds = pcm.length / (SAMPLE_RATE * 2);
+  assert.ok(seconds > 0.5 && seconds < 15, `音频时长不合理：${seconds.toFixed(2)}s`);
+
+  const { best, errors } = await recognizeTencent(pcm, {
+    appId,
+    secretId,
+    secretKey,
+    engine: process.env.TENCENT_ASR_ENGINE,
+  });
+  if (errors.some((e) => /400[345]|资源包|未开通|鉴权/.test(e))) {
+    t.skip(`腾讯云 ASR 未开通对应引擎或额度不足：${errors.join("; ")}`);
+    return;
+  }
+  assert.deepEqual(errors, [], `ASR 报错: ${errors.join("; ")}`);
+
+  const ratio = similarity(normalize(source), normalize(best));
+  t.diagnostic(`源文本　: ${source}`);
+  t.diagnostic(`往返结果: ${best}（相似度 ${ratio.toFixed(2)}，音频 ${seconds.toFixed(2)}s）`);
+
+  assert.ok(
+    ratio >= 0.8,
+    `往返文本相似度不足：${ratio.toFixed(2)}\n  源文本: ${source}\n  ASR 结果: ${best}`,
+  );
+});

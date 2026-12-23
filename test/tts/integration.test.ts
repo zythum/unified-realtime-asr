@@ -439,3 +439,96 @@ test("openai TTS 端到端：一次请求拿到流式音频，元信息如实", 
     `pcm ${bytes} 字节 ≈ ${(bytes / (24000 * 2)).toFixed(2)}s @24k，分片 ${chunks.length} 个`,
   );
 });
+
+/* -------------------------------------------------------------------------- */
+/* 腾讯云流式文本语音合成：增量文本 + 一轮一连接（适配器内部自动重连）             */
+/* -------------------------------------------------------------------------- */
+
+test("tencent TTS 端到端：增量文本合成，并在下一轮自动重连", { timeout: 40000 }, async (t) => {
+  const appId = process.env.TENCENT_APP_ID;
+  const apiKey = process.env.TENCENT_SECRET_ID;
+  const apiSecret = process.env.TENCENT_SECRET_KEY;
+  const voice = process.env.TENCENT_TTS_VOICE;
+  if (!appId || !apiKey || !apiSecret) {
+    t.skip("未配置 TENCENT_APP_ID / TENCENT_SECRET_ID / TENCENT_SECRET_KEY，跳过");
+    return;
+  }
+  if (!voice) {
+    // 音色 ID 与资源包类型配套（101xxx 精品 / 501xxx 大模型 / 402-404xxx 超自然 2.0），本库不猜。
+    t.skip("未配置 TENCENT_TTS_VOICE（示例：101001），跳过");
+    return;
+  }
+
+  const tts = createTTSClient({
+    provider: "tencent",
+    appId,
+    apiKey,
+    apiSecret,
+    options: { voice, format: "pcm", sampleRate: 16000 },
+  });
+
+  const errors: string[] = [];
+  const chunks: TTSChunk[] = [];
+  tts.on("audio", (c) => chunks.push(c));
+  tts.on("error", (e) => errors.push(`${e.name}: ${e.message}`));
+
+  try {
+    await tts.connect();
+
+    // 第一轮：增量下发（两个 sendText），再 flush 收尾
+    tts.sendText("今天天气怎么样，");
+    tts.sendText("我们出去走一走吧。");
+    await tts.flush();
+
+    if (errors.some((e) => /3022|资源包|not open|allowance/.test(e))) {
+      t.skip(`腾讯云语音合成未开通或资源包不足：${errors.join("; ")}`);
+      return;
+    }
+
+    assert.deepEqual(errors, [], `第一轮不应出现错误: ${errors.join("; ")}`);
+    const firstBytes = chunks.reduce((n, c) => n + c.audio.length, 0);
+    assert.ok(firstBytes > 0, "第一轮应收到音频数据");
+    assert.ok(
+      chunks.some((c) => c.isFinal),
+      "应至少有一个句尾分片（isFinal=true）",
+    );
+    assert.ok(
+      chunks.every((c) => c.format === "pcm" && c.sampleRate === 16000 && c.channels === 1),
+      "音频元信息应与请求一致（pcm / 16000 / mono）",
+    );
+    assert.ok(
+      chunks.every((c) => typeof c.id === "string" && Number.isInteger(c.index)),
+      "每片都应带句级 id 与 1-based index",
+    );
+    const words = chunks.flatMap((c) => c.words ?? []);
+    assert.ok(words.length >= 5, `应拿到逐字时间戳，实际 ${words.length} 条`);
+    assert.ok(
+      words.every((w, i) => i === 0 || w.beginTime! >= words[i - 1].beginTime!),
+      "逐字时间戳应单调不减",
+    );
+    assert.ok(
+      chunks.some((c) => c.text === "今天天气怎么样，我们出去走一走吧。"),
+      "句尾分片应带句文本",
+    );
+    assert.equal(tts.capabilities.sessionReuse, false, "腾讯云一轮一连接");
+
+    // 第二轮：本轮结束时连接已静默关闭，适配器应自动重连后继续
+    chunks.length = 0;
+    tts.sendText("第二句测试。");
+    await tts.flush();
+
+    assert.deepEqual(errors, [], `第二轮不应出现错误: ${errors.join("; ")}`);
+    const secondBytes = chunks.reduce((n, c) => n + c.audio.length, 0);
+    assert.ok(secondBytes > 0, "第二轮应收到音频");
+    assert.ok(
+      chunks.some((c) => c.isFinal),
+      "每轮都应有 isFinal 分片",
+    );
+
+    t.diagnostic(
+      `第一轮 ${firstBytes} 字节 / 第二轮 ${secondBytes} 字节 @16k，逐字时间戳 ${words.length} 条`,
+    );
+  } finally {
+    await tts.close().catch(() => {});
+  }
+});
